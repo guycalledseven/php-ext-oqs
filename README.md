@@ -24,7 +24,7 @@ Influenced and inspired by great [DEF CON 33 - Post Quantum Panic talk by K Kara
 - Exception-based Error Handling: Throws Oqs\Exception for clear error handling.
 
 ## Requirements
-- PHP 8.1+ (prebuilt binaries: PHP 8.1 - 8.5, non-thread-safe, Linux glibc x86_64/arm64 and macOS arm64)
+- PHP 8.1+ (prebuilt binaries: PHP 8.1 - 8.6, non-thread-safe, Linux glibc x86_64/arm64 and macOS arm64)
 - Nothing else for the prebuilt binaries: liboqs is linked statically into `oqs.so`.
 - Only when building from source: PHP development headers (php-dev, phpize), a C compiler, make, cmake, and liboqs.
 
@@ -48,7 +48,7 @@ Influenced and inspired by great [DEF CON 33 - Post Quantum Panic talk by K Kara
 - Safety: The extension has no module globals and no per-request state; the only state is the liboqs handle owned by each `Oqs\Kem` / `Oqs\Sig` object.
 - Input validation: keys and ciphertexts of the wrong length are rejected with `Oqs\Exception` before they reach liboqs. `Sig::verify()` returns `false` for a signature of impossible length.
 - Output Format: All cryptographic outputs (keys, ciphertexts, signatures) are returned as raw binary strings.
-- liboqs Version: release 0.2.0 bundles liboqs **0.16.0** (each release names its bundled liboqs in [CHANGELOG.md](CHANGELOG.md); `php --ri oqs` shows it at runtime). Because liboqs is linked statically, a liboqs security fix reaches you through a new release of this extension, not through a system update. The set of `ALG_*` constants follows whatever the linked liboqs enables, so it changes between liboqs releases (0.16.0 dropped the `SPHINCS+-*` names in favour of `SLH-DSA`, and added HQC, eFrodoKEM and MQOM).
+- liboqs Version: release 0.3.0 bundles liboqs **0.16.0** (each release names its bundled liboqs in [CHANGELOG.md](CHANGELOG.md); `php --ri oqs` shows it at runtime). Because liboqs is linked statically, a liboqs security fix reaches you through a new release of this extension, not through a system update. The set of `ALG_*` constants follows whatever the linked liboqs enables, so it changes between liboqs releases (0.16.0 dropped the `SPHINCS+-*` names in favour of `SLH-DSA`, and added HQC, eFrodoKEM and MQOM).
 
 
 ## Installation
@@ -57,9 +57,9 @@ Every [release](https://github.com/guycalledseven/php-ext-oqs/releases) ships pr
 
 | Platform | PHP | Asset |
 |---|---|---|
-| Linux x86_64 (glibc 2.34+: Debian 12+, Ubuntu 22.04+, RHEL 9+, official `php` Docker images) | 8.1 - 8.5 NTS | `php_oqs-<version>_php<X.Y>-x86_64-linux-glibc.zip` |
-| Linux arm64 (same) | 8.1 - 8.5 NTS | `php_oqs-<version>_php<X.Y>-arm64-linux-glibc.zip` |
-| macOS 13+ Apple Silicon | 8.1 - 8.5 NTS | `php_oqs-<version>_php<X.Y>-arm64-darwin-bsdlibc.zip` |
+| Linux x86_64 (glibc 2.34+: Debian 12+, Ubuntu 22.04+, RHEL 9+, official `php` Docker images) | 8.1 - 8.6 NTS | `php_oqs-<version>_php<X.Y>-x86_64-linux-glibc.zip` |
+| Linux arm64 (same) | 8.1 - 8.6 NTS | `php_oqs-<version>_php<X.Y>-arm64-linux-glibc.zip` |
+| macOS 13+ Apple Silicon | 8.1 - 8.6 NTS | `php_oqs-<version>_php<X.Y>-arm64-darwin-bsdlibc.zip` |
 
 Not covered yet: Alpine (musl), thread-safe (ZTS) PHP, Intel Macs, Windows. On those, build from source (below).
 
@@ -76,7 +76,7 @@ If there is no binary for your platform, PIE falls back to a source build. That 
 ### Manual download
 
 ```sh
-VERSION=0.2.0
+VERSION=0.3.0
 PHP_MM=$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')
 ASSET="php_oqs-${VERSION}_php${PHP_MM}-x86_64-linux-glibc.zip"     # pick the asset for your platform
 curl -fsSLO "https://github.com/guycalledseven/php-ext-oqs/releases/download/$VERSION/$ASSET"
@@ -95,7 +95,7 @@ macOS only: a file downloaded with a browser is quarantined, clear that once wit
 
 ```dockerfile
 FROM php:8.4-cli
-ARG OQS_VERSION=0.2.0
+ARG OQS_VERSION=0.3.0
 RUN set -eux; \
     arch="$(uname -m | sed 's/aarch64/arm64/')"; \
     curl -fsSL -o /tmp/oqs.zip "https://github.com/guycalledseven/php-ext-oqs/releases/download/${OQS_VERSION}/php_oqs-${OQS_VERSION}_php${PHP_VERSION%.*}-${arch}-linux-glibc.zip"; \
@@ -408,9 +408,42 @@ Array
     [length_secret_key] => 1632
     [length_ciphertext] => 768
     [length_shared_secret] => 32
+    [length_keypair_seed] => 0     // 0: no derandomized variant for this algorithm
+    [length_encaps_seed] => 0
 )
 */
 ```
+
+### 4. Signatures with a context string
+
+ML-DSA and SLH-DSA (FIPS 204 / FIPS 205) can bind a signature to a context string of up to 255 bytes, so a signature made for one purpose does not verify for another. Pass it as the last argument; verification needs the same context.
+
+```php
+$sig = new Oqs\Sig(Oqs\Sig::ALG_ML_DSA_65);
+[$pk, $sk] = $sig->keypair();
+
+$signature = $sig->sign($message, $sk, 'my-app/invoice/v1');
+
+$sig->verify($message, $signature, $pk, 'my-app/invoice/v1'); // true
+$sig->verify($message, $signature, $pk, 'my-app/login/v1');   // false
+$sig->verify($message, $signature, $pk);                      // false
+```
+
+An empty context (the default) is the plain signature. `details()['sig_with_ctx_support']` tells whether an algorithm supports contexts; passing a non-empty context to one that does not throws `Oqs\Exception`.
+
+### 5. Deterministic (seeded) KEM operations
+
+`keypairDerand()` and `encapDerand()` take the randomness as an argument instead of drawing it from the system RNG. The same seed always gives the same result. This is for known-answer tests and for protocols that derive ML-KEM keys from a seed (for example X-Wing).
+
+```php
+$kem = new Oqs\Kem(Oqs\Kem::ALG_ML_KEM_768);
+$d = $kem->details();
+
+[$pk, $sk] = $kem->keypairDerand($seed);          // $seed: $d['length_keypair_seed'] bytes (64 for ML-KEM)
+[$ct, $ss] = $kem->encapDerand($pk, $encapSeed);  // $encapSeed: $d['length_encaps_seed'] bytes (32 for ML-KEM)
+```
+
+The seed is as sensitive as the secret key: anyone who knows it can regenerate the key. It must come from a cryptographically secure source (`random_bytes()` or a KDF), never from a password or a counter. For normal use, call `keypair()` and `encap()`. Currently liboqs supports this for the ML-KEM family only; other algorithms throw `Oqs\Exception`. Deterministic key generation for signatures is not available in liboqs.
 
 ### PHP API test
 
@@ -450,12 +483,23 @@ try {
 ```
 
 
-Comparation with similar php extension [php-liboqs](https://github.com/secudoc/php-liboqs):
+## Comparison with similar projects
 
-* Object-oriented API design vs static.
-* Error handling with a custom `Oqs\Exception`.
-* Complete function signatures (`arginfo`) for better IDE/static analysis support.
-* An extra useful method (`Kem::sizes()`).
+As of October 2026:
+
+| | php-ext-oqs (this) | [secudoc/php-liboqs](https://github.com/secudoc/php-liboqs) | [mir-evgenii/liboqs-php](https://github.com/mir-evgenii/liboqs-php) | [Muzosh/liboqs-php](https://github.com/Muzosh/liboqs-php) |
+|---|---|---|---|---|
+| Type | native extension | native extension | PHP library over FFI | SWIG-generated extension |
+| Install without compiling | yes, prebuilt binaries with liboqs included | no, needs liboqs and a compiler | needs the FFI extension and a system liboqs | no |
+| PIE / Composer | PIE (binary or source) | PIE (source) | Composer | no |
+| PHP | 8.1+ | 8.3+ | 8.1+ | not stated |
+| API | objects (`new Kem($alg)`), exceptions | static methods, exceptions | objects, exceptions | C-style status codes |
+| Algorithm metadata (`details()`, `sizes()`) | yes | no | key and ciphertext lengths only | no |
+| Signatures with context string | yes | yes | no | no |
+| Deterministic (seeded) key generation | KEM only | KEM and signatures | no | no |
+| Hybrid encryption helper | no | no | yes | no |
+
+php-ext-oqs and secudoc/php-liboqs cannot be loaded together: both are named `oqs` and both define `Oqs\Kem` (PHP class names are case-insensitive), with different APIs.
 
 
 ### Global Constants

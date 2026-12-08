@@ -81,6 +81,17 @@ ZEND_ARG_TYPE_INFO(0, ciphertext, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, secretKey, IS_STRING, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Kem_keypairDerand, 0, 1,
+                                        IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, seed, IS_STRING, 0)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Kem_encapDerand, 0, 2,
+                                        IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, publicKey, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, seed, IS_STRING, 0)
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Kem_details, 0, 0, IS_ARRAY,
                                         0)
 ZEND_END_ARG_INFO()
@@ -103,6 +114,7 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Sig_sign, 0, 2, IS_STRING,
                                         0)
 ZEND_ARG_TYPE_INFO(0, message, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, secretKey, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, context, IS_STRING, 0, "\"\"")
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Sig_verify, 0, 3, _IS_BOOL,
@@ -110,6 +122,7 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Sig_verify, 0, 3, _IS_BOOL,
 ZEND_ARG_TYPE_INFO(0, message, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, signature, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, publicKey, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, context, IS_STRING, 0, "\"\"")
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_Oqs_Sig_details, 0, 0, IS_ARRAY,
@@ -126,6 +139,8 @@ PHP_METHOD(Kem, sizes);
 PHP_METHOD(Kem, keypair);
 PHP_METHOD(Kem, encap);
 PHP_METHOD(Kem, decap);
+PHP_METHOD(Kem, keypairDerand);
+PHP_METHOD(Kem, encapDerand);
 PHP_METHOD(Kem, details);
 PHP_METHOD(Kem, algorithms);
 
@@ -140,13 +155,16 @@ PHP_METHOD(Sig, algorithms);
 static const zend_function_entry kem_methods[] = {
     PHP_ME(Kem, __construct, arginfo_Oqs_Kem___construct,
            ZEND_ACC_PUBLIC | ZEND_ACC_CTOR)
-        PHP_ME(Kem, sizes, arginfo_Oqs_Kem_sizes, ZEND_ACC_PUBLIC) PHP_ME(
-            Kem, keypair, arginfo_Oqs_Kem_keypair, ZEND_ACC_PUBLIC)
-            PHP_ME(Kem, encap, arginfo_Oqs_Kem_encap, ZEND_ACC_PUBLIC) PHP_ME(
-                Kem, decap, arginfo_Oqs_Kem_decap, ZEND_ACC_PUBLIC)
-                PHP_ME(Kem, details, arginfo_Oqs_Kem_details, ZEND_ACC_PUBLIC)
-                    PHP_ME(Kem, algorithms, arginfo_Oqs_Kem_algorithms,
-                           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC) PHP_FE_END};
+    PHP_ME(Kem, sizes, arginfo_Oqs_Kem_sizes, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, keypair, arginfo_Oqs_Kem_keypair, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, encap, arginfo_Oqs_Kem_encap, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, decap, arginfo_Oqs_Kem_decap, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, keypairDerand, arginfo_Oqs_Kem_keypairDerand, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, encapDerand, arginfo_Oqs_Kem_encapDerand, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, details, arginfo_Oqs_Kem_details, ZEND_ACC_PUBLIC)
+    PHP_ME(Kem, algorithms, arginfo_Oqs_Kem_algorithms,
+           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+    PHP_FE_END};
 static const zend_function_entry sig_methods[] = {
     PHP_ME(Sig, __construct, arginfo_Oqs_Sig___construct,
            ZEND_ACC_PUBLIC | ZEND_ACC_CTOR)
@@ -166,7 +184,7 @@ PHP_MINIT_FUNCTION(oqs) {
   oqs_ce_kem->create_object = oqs_kem_create;
   memcpy(&oqs_kem_handlers, zend_get_std_object_handlers(),
          sizeof(zend_object_handlers));
-  oqs_kem_handlers.offset = XtOffsetOf(php_oqs_kem_obj, std);
+  oqs_kem_handlers.offset = offsetof(php_oqs_kem_obj, std);
   oqs_kem_handlers.free_obj = oqs_kem_free;
 
   /* Oqs\Sig */
@@ -175,7 +193,7 @@ PHP_MINIT_FUNCTION(oqs) {
   oqs_ce_sig->create_object = oqs_sig_create;
   memcpy(&oqs_sig_handlers, zend_get_std_object_handlers(),
          sizeof(zend_object_handlers));
-  oqs_sig_handlers.offset = XtOffsetOf(php_oqs_sig_obj, std);
+  oqs_sig_handlers.offset = offsetof(php_oqs_sig_obj, std);
   oqs_sig_handlers.free_obj = oqs_sig_free;
 
   /* Oqs\Exception */

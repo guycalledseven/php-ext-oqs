@@ -174,6 +174,19 @@ final class Kem
     public function decap(string $ciphertext, string $secretKey): string {}
 
     /**
+     * @param string $seed
+     * @return array
+     */
+    public function keypairDerand(string $seed): array {}
+
+    /**
+     * @param string $publicKey
+     * @param string $seed
+     * @return array
+     */
+    public function encapDerand(string $publicKey, string $seed): array {}
+
+    /**
      * @return array
      */
     public function details(): array {}
@@ -862,17 +875,19 @@ final class Sig
     /**
      * @param string $message
      * @param string $secretKey
+     * @param string $context
      * @return string
      */
-    public function sign(string $message, string $secretKey): string {}
+    public function sign(string $message, string $secretKey, string $context = ''): string {}
 
     /**
      * @param string $message
      * @param string $signature
      * @param string $publicKey
+     * @param string $context
      * @return bool
      */
-    public function verify(string $message, string $signature, string $publicKey): bool {}
+    public function verify(string $message, string $signature, string $publicKey, string $context = ''): bool {}
 
     /**
      * @return array

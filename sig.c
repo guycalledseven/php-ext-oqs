@@ -16,6 +16,29 @@ PHP_METHOD(Sig, __construct) {
   }
 }
 
+/* FIPS 204 / FIPS 205 limit the context string to 255 bytes */
+#define PHP_OQS_MAX_CTX_LEN 255
+
+/* An empty context is the plain operation; a non-empty one needs an algorithm
+ * with context support. Throws and returns 0 if ctx cannot be used. */
+static int php_oqs_sig_check_ctx(const OQS_SIG *sig, const zend_string *ctx) {
+  if (!ctx || ZSTR_LEN(ctx) == 0) {
+    return 1;
+  }
+  if (!sig->sig_with_ctx_support) {
+    zend_throw_exception(oqs_ce_exc,
+                         "SIG algorithm does not support a context string", 0);
+    return 0;
+  }
+  if (ZSTR_LEN(ctx) > PHP_OQS_MAX_CTX_LEN) {
+    zend_throw_exception_ex(oqs_ce_exc, 0,
+                            "Context string too long: at most %d bytes, got %zu",
+                            PHP_OQS_MAX_CTX_LEN, ZSTR_LEN(ctx));
+    return 0;
+  }
+  return 1;
+}
+
 /* [pk, sk] */
 PHP_METHOD(Sig, keypair) {
   php_oqs_sig_obj *o = php_oqs_sig_fetch(Z_OBJ_P(getThis()));
@@ -45,10 +68,12 @@ PHP_METHOD(Sig, keypair) {
 /* string signature */
 PHP_METHOD(Sig, sign) {
   php_oqs_sig_obj *o = php_oqs_sig_fetch(Z_OBJ_P(getThis()));
-  zend_string *msg, *sk;
-  ZEND_PARSE_PARAMETERS_START(2, 2)
+  zend_string *msg, *sk, *ctx = NULL;
+  ZEND_PARSE_PARAMETERS_START(2, 3)
   Z_PARAM_STR(msg)
   Z_PARAM_STR(sk)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_STR(ctx)
   ZEND_PARSE_PARAMETERS_END();
 
   if (!o->sig) {
@@ -61,13 +86,27 @@ PHP_METHOD(Sig, sign) {
     return;
   }
 
+  if (!php_oqs_sig_check_ctx(o->sig, ctx)) {
+    return;
+  }
+
   const size_t max_len = o->sig->length_signature;
   zend_string *sig = zend_string_alloc(max_len, 0); // non-persistent
   size_t siglen = 0;
 
-  if (OQS_SIG_sign(o->sig, (uint8_t *)ZSTR_VAL(sig), &siglen,
-                   (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
-                   (const uint8_t *)ZSTR_VAL(sk)) != OQS_SUCCESS) {
+  OQS_STATUS rc;
+  if (ctx && ZSTR_LEN(ctx) > 0) {
+    rc = OQS_SIG_sign_with_ctx_str(
+        o->sig, (uint8_t *)ZSTR_VAL(sig), &siglen,
+        (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
+        (const uint8_t *)ZSTR_VAL(ctx), ZSTR_LEN(ctx),
+        (const uint8_t *)ZSTR_VAL(sk));
+  } else {
+    rc = OQS_SIG_sign(o->sig, (uint8_t *)ZSTR_VAL(sig), &siglen,
+                      (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
+                      (const uint8_t *)ZSTR_VAL(sk));
+  }
+  if (rc != OQS_SUCCESS) {
     memwipe(ZSTR_VAL(sig), ZSTR_LEN(sig));
     zend_string_release(sig);
     zend_throw_exception(oqs_ce_exc, "sign failed", 0);
@@ -88,11 +127,13 @@ PHP_METHOD(Sig, sign) {
 /* bool */
 PHP_METHOD(Sig, verify) {
   php_oqs_sig_obj *o = php_oqs_sig_fetch(Z_OBJ_P(getThis()));
-  zend_string *msg, *sig, *pk;
-  ZEND_PARSE_PARAMETERS_START(3, 3)
+  zend_string *msg, *sig, *pk, *ctx = NULL;
+  ZEND_PARSE_PARAMETERS_START(3, 4)
   Z_PARAM_STR(msg)
   Z_PARAM_STR(sig)
   Z_PARAM_STR(pk)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_STR(ctx)
   ZEND_PARSE_PARAMETERS_END();
 
   if (!o->sig) {
@@ -109,9 +150,22 @@ PHP_METHOD(Sig, verify) {
     RETURN_FALSE;
   }
 
-  int rc = OQS_SIG_verify(o->sig, (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
-                          (const uint8_t *)ZSTR_VAL(sig), ZSTR_LEN(sig),
-                          (const uint8_t *)ZSTR_VAL(pk));
+  if (!php_oqs_sig_check_ctx(o->sig, ctx)) {
+    return;
+  }
+
+  OQS_STATUS rc;
+  if (ctx && ZSTR_LEN(ctx) > 0) {
+    rc = OQS_SIG_verify_with_ctx_str(
+        o->sig, (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
+        (const uint8_t *)ZSTR_VAL(sig), ZSTR_LEN(sig),
+        (const uint8_t *)ZSTR_VAL(ctx), ZSTR_LEN(ctx),
+        (const uint8_t *)ZSTR_VAL(pk));
+  } else {
+    rc = OQS_SIG_verify(o->sig, (const uint8_t *)ZSTR_VAL(msg), ZSTR_LEN(msg),
+                        (const uint8_t *)ZSTR_VAL(sig), ZSTR_LEN(sig),
+                        (const uint8_t *)ZSTR_VAL(pk));
+  }
   RETURN_BOOL(rc == OQS_SUCCESS);
 }
 

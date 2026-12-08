@@ -21,7 +21,8 @@ $verified = $sig->verify("message", $signature, $spk2);
 var_dump($verified);
 
 // Test 2: Verify should fail with a corrupted signature
-$corrupted_sig = substr_replace($signature, "\0", 5, 1);
+$corrupted_sig = $signature;
+$corrupted_sig[5] = chr(ord($corrupted_sig[5]) ^ 0x01); // always changes the byte
 $verified_corrupt = $sig->verify("message", $corrupted_sig, $spk1);
 var_dump($verified_corrupt);
 

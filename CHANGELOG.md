@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+### Changed
+- Bundled liboqs: **0.16.0**, unchanged from 0.2.0.
+
+### Added
+- Prebuilt binaries for PHP 8.6 (NTS). From 8.6 the official `php` Docker
+  images are ZTS by default; the Linux binaries are built in the `nts` variant.
+- Signatures with a context string (FIPS 204 / FIPS 205): optional last argument
+  `$context` on `Sig::sign()` and `Sig::verify()`, up to 255 bytes. An empty
+  context (the default) is the plain signature, so existing code is unaffected.
+- Deterministic KEM operations: `Kem::keypairDerand(string $seed)` and
+  `Kem::encapDerand(string $publicKey, string $seed)` (ML-KEM only in liboqs 0.16.0).
+- `Kem::details()` reports `length_keypair_seed` and `length_encaps_seed`.
+- Tests against NIST ACVP vectors (`tests/009-kem-derand.phpt`,
+  `tests/010-sig-context.phpt`).
+
+### Fixed
+- Builds on PHP 8.6: `XtOffsetOf()` (removed in PHP 8.6) replaced by standard `offsetof()`.
+
 ## [0.2.0] - 2026-10-03
 
 ### Security

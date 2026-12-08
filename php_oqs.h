@@ -7,6 +7,7 @@
 
 #include "php.h"
 #include "zend_exceptions.h"
+#include <stddef.h>
 #include <oqs/oqs.h>
 
 extern zend_module_entry oqs_module_entry;
@@ -14,7 +15,7 @@ extern zend_module_entry oqs_module_entry;
 
 #define PHP_OQS_NS "Oqs"
 
-#define PHP_OQS_VERSION "0.2.0"
+#define PHP_OQS_VERSION "0.3.0"
 /* version of the liboqs headers this extension was compiled against */
 #define PHP_OQS_LIB_VERSION "liboqs " OQS_VERSION_TEXT
 #ifndef PHP_OQS_LIB_COMMIT
@@ -36,10 +37,10 @@ extern zend_class_entry *oqs_ce_sig;
 extern zend_class_entry *oqs_ce_exc; /* Oqs\Exception */
 
 static inline php_oqs_kem_obj *php_oqs_kem_fetch(zend_object *obj) {
-  return (php_oqs_kem_obj *)((char *)(obj)-XtOffsetOf(php_oqs_kem_obj, std));
+  return (php_oqs_kem_obj *)((char *)(obj)-offsetof(php_oqs_kem_obj, std));
 }
 static inline php_oqs_sig_obj *php_oqs_sig_fetch(zend_object *obj) {
-  return (php_oqs_sig_obj *)((char *)(obj)-XtOffsetOf(php_oqs_sig_obj, std));
+  return (php_oqs_sig_obj *)((char *)(obj)-offsetof(php_oqs_sig_obj, std));
 }
 
 static inline void memwipe(void *p, size_t n) {
